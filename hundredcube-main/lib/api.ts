@@ -54,16 +54,22 @@ export const authApi = {
 
 // Cube API
 export const cubeApi = {
-  // Get all cubes for the current user
-  getCubes: async () => {
+  // Get all cubes for a user
+  getCubes: async (username?: string) => {
     const token = localStorage.getItem('auth_token');
-    if (!token) throw new Error('Not authenticated');
+    let url = `${API_BASE_URL}/cubes`;
+    if (username) {
+      url = `${API_BASE_URL}/users/${username}/cubes`;
+    }
 
-    const response = await fetch(`${API_BASE_URL}/cubes`, {
-      headers: {
-        'Authorization': `Bearer ${token}`,
-      },
-    });
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    const response = await fetch(url, { headers });
     return handleResponse<any[]>(response);
   },
 

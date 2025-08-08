@@ -1,8 +1,9 @@
 "use client"
 
-import type React from "react"
+"use client"
 
-import { useState } from "react"
+import type React from "react"
+import { useState, useEffect } from "react"
 import { Navigation } from "@/components/navigation"
 import { Button } from "@/components/ui/button"
 import { ArrowLeft, Upload, ExternalLink, ImageIcon, Type } from "lucide-react"
@@ -12,24 +13,27 @@ import { Textarea } from "@/components/ui/textarea"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Label } from "@/components/ui/label"
 import Image from "next/image"
-import type { User } from "@/lib/types"
+import type { User, UserPlanDetails } from "@/lib/types"
 import { createCube, uploadCubeImage } from "@/lib/cube-service"
+import { cubeApi } from "@/lib/api"
+import { loadUser } from "@/lib/auth-service"
 
 interface UserSpaceProps {
   user: User
   currentUser: User | null
-  cubes: any[]
   onBack: () => void
   onLogin: () => void
   onSettings: () => void
 }
 
-export function UserSpace({ user, currentUser, cubes, onBack, onLogin, onSettings }: UserSpaceProps) {
+export function UserSpace({ user, currentUser, onBack, onLogin, onSettings }: UserSpaceProps) {
   const isOwner = currentUser?.username === user.username
   const [selectedCell, setSelectedCell] = useState<number | null>(null)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [hoveredCell, setHoveredCell] = useState<number | null>(null)
   const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 })
+  const [userCubes, setUserCubes] = useState<any[]>([])
+  const [userPlanDetails, setUserPlanDetails] = useState<UserPlanDetails | null>(null)
 
   // Form states
   const [imageFile, setImageFile] = useState<File | null>(null)
@@ -38,6 +42,44 @@ export function UserSpace({ user, currentUser, cubes, onBack, onLogin, onSetting
   const [caption, setCaption] = useState("")
   const [activeTab, setActiveTab] = useState("image")
   const [loading, setLoading] = useState(false)
+
+  const loadUserCubes = async () => {
+    if (user) {
+      try {
+        const cubes = await cubeApi.getCubes(user.username);
+        const formattedCubes = cubes.map(cube => ({
+          id: cube.ID?.toString() || `cube-${Date.now()}-${Math.random()}`,
+          content_type: cube.ContentType || 'empty',
+          content_data: cube.ContentData || '',
+          caption: cube.Caption || '',
+          position: cube.Position || 0,
+        }));
+
+        const cubesByPosition = new Map(formattedCubes.map(c => [c.position, c]));
+        const totalCubes = Array.from({ length: user.cubeCountLimit }, (_, i) => {
+          const existingCube = cubesByPosition.get(i);
+          if (existingCube) return existingCube;
+
+          return {
+            id: `temp-${i}`,
+            content_type: 'empty',
+            content_data: '',
+            caption: '',
+            position: i,
+          };
+        });
+
+        setUserCubes(totalCubes);
+      } catch (error) {
+        console.error('Failed to load cubes:', error);
+      }
+    }
+  };
+
+  useEffect(() => {
+    loadUserCubes();
+  }, [user]);
+
 
   const handleCellClick = (position: number) => {
     if (!isOwner) return
@@ -56,7 +98,7 @@ export function UserSpace({ user, currentUser, cubes, onBack, onLogin, onSetting
   }
 
   const uploadContent = async () => {
-    if (selectedCell === null) return
+    if (selectedCell === null || !currentUser) return
 
     setLoading(true)
     try {
@@ -65,7 +107,6 @@ export function UserSpace({ user, currentUser, cubes, onBack, onLogin, onSetting
 
       if (activeTab === "image" && imageFile) {
         try {
-          // Upload the image first
           const filePath = await uploadCubeImage(imageFile)
           contentData = filePath
           contentType = "image"
@@ -90,13 +131,11 @@ export function UserSpace({ user, currentUser, cubes, onBack, onLogin, onSetting
         contentType = "text"
       }
 
-      if (contentData && user.username) {
+      if (contentData) {
         try {
           await createCube(selectedCell, contentType, contentData, caption)
-          // Refresh the cubes data
-          // Note: You might need to implement a way to refresh the cubes data
-          // For now, we'll just close the modal
           setIsModalOpen(false)
+          loadUserCubes(); // Refresh cubes
         } catch (error) {
           const errorMessage = error instanceof Error ? error.message : 'Failed to create cube'
           alert(errorMessage)
@@ -204,7 +243,7 @@ export function UserSpace({ user, currentUser, cubes, onBack, onLogin, onSetting
       {/* Cube Grid */}
       <div className="flex-1 overflow-auto">
         <div className="grid grid-cols-[repeat(auto-fit,minmax(60px,1fr))] sm:grid-cols-[repeat(auto-fit,minmax(80px,1fr))] md:grid-cols-[repeat(auto-fit,minmax(100px,1fr))] gap-0">
-          {cubes.map((cube, index) => (
+          {userCubes.map((cube, index) => (
             <div
               key={cube.id}
               className={`aspect-square border border-[#1A1A1A] relative group ${
@@ -225,7 +264,7 @@ export function UserSpace({ user, currentUser, cubes, onBack, onLogin, onSetting
       </div>
 
       {/* Tooltip */}
-      {hoveredCell !== null && cubes[hoveredCell]?.caption && (
+      {hoveredCell !== null && userCubes[hoveredCell]?.caption && (
         <div
           className="fixed z-50 bg-black/90 text-white px-2 py-1 rounded text-xs pointer-events-none"
           style={{
@@ -233,7 +272,7 @@ export function UserSpace({ user, currentUser, cubes, onBack, onLogin, onSetting
             top: mousePosition.y - 30,
           }}
         >
-          {cubes[hoveredCell].caption}
+          {userCubes[hoveredCell].caption}
         </div>
       )}
 
@@ -349,7 +388,7 @@ export function UserSpace({ user, currentUser, cubes, onBack, onLogin, onSetting
         <div className="max-w-7xl mx-auto text-center">
           <p className="text-gray-400 text-xs">
             {isOwner ? "Your HundredCube space" : `Viewing ${user.username}'s HundredCube space`} •{" "}
-            {user.isPaid ? "1M cubes available" : "100 cubes available"}
+            {user.cubeCountLimit} cubes available
           </p>
         </div>
       </div>

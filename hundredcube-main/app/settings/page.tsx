@@ -196,6 +196,15 @@ export default function SettingsPage() {
     }
   }
 
+  const handleLogout = () => {
+    // Clear local storage
+    localStorage.removeItem('auth_token');
+    localStorage.removeItem('user');
+
+    // Redirect to home
+    router.push('/');
+  };
+
   const handleDeleteAccount = () => {
     if (confirm("Are you sure you want to delete your account permanently?")) {
       // Clear local storage
@@ -344,7 +353,14 @@ export default function SettingsPage() {
               <CardHeader>
                 <CardTitle className="text-red-400 text-lg">Danger Zone</CardTitle>
               </CardHeader>
-              <CardContent>
+              <CardContent className="space-y-4">
+                <Button
+                  onClick={handleLogout}
+                  variant="outline"
+                  className="w-full border-red-500 text-red-500 hover:bg-red-500 hover:text-white"
+                >
+                  Log Out
+                </Button>
                 <Button
                   onClick={handleDeleteAccount}
                   variant="destructive"
