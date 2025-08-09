@@ -55,6 +55,25 @@ export async function createCube(position: number, contentType: string, contentD
   }
 }
 
+// Update an existing cube by position
+export async function updateCube(position: number, contentType: string, contentData: string, caption?: string): Promise<Cube> {
+  try {
+    const cube = await cubeApi.updateCube(position, contentType, contentData, caption)
+    return {
+      id: cube.id,
+      userId: cube.user_id,
+      position: cube.position,
+      contentType: cube.content_type,
+      contentData: cube.content_data,
+      caption: cube.caption,
+      createdAt: cube.created_at,
+      updatedAt: cube.updated_at,
+    }
+  } catch (error) {
+    throw new Error(error instanceof Error ? error.message : 'Failed to update cube')
+  }
+}
+
 // Upload an image for a cube
 export async function uploadCubeImage(file: File): Promise<string> {
   try {

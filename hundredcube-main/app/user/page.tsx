@@ -13,7 +13,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { ImageIcon, ExternalLink, Type, Upload } from "lucide-react"
 import { loadUser, isAuthenticated } from "@/lib/auth-service"
 import { cubeApi } from "@/lib/api"
-import { createCube, uploadCubeImage } from "@/lib/cube-service"
+import { createCube, uploadCubeImage, updateCube } from "@/lib/cube-service"
 import { useRouter } from "next/navigation"
 import { APIUser, User, UserPlanDetails, transformAPIUserToUser } from "@/lib/types"
 import Image from "next/image"
@@ -193,12 +193,28 @@ export default function UserPage() {
   const handleCubeClick = (position: number) => {
     setSelectedCell(position)
     setIsModalOpen(true)
-    // Reset form
-    setImageFile(null)
-    setLinkUrl("")
-    setTextContent("")
-    setCaption("")
-    setActiveTab("image")
+    
+    // Check if the cube already has content
+    const cube = userCubes[position]
+    if (cube && cube.content_type && cube.content_type !== "empty") {
+      // Set the active tab based on the content type
+      setActiveTab(cube.content_type)
+      // Pre-fill the form with existing data
+      if (cube.content_type === "link") {
+        setLinkUrl(cube.content_data || "")
+      } else if (cube.content_type === "text") {
+        setTextContent(cube.content_data || "")
+      }
+      // Set caption regardless of content type
+      setCaption(cube.caption || "")
+    } else {
+      // Reset form for empty cubes
+      setImageFile(null)
+      setLinkUrl("")
+      setTextContent("")
+      setCaption("")
+      setActiveTab("image")
+    }
   }
 
   const renderCubeContent = (cube: any) => {
@@ -265,23 +281,38 @@ export default function UserPage() {
     try {
       let contentData = ""
       let contentType: "image" | "link" | "text" = "text"
+      const existingCube = userCubes[selectedCell]
 
-      if (activeTab === "image" && imageFile) {
-        // Check image upload limits
-        if ((currentUser.maxImageUploads || 0) > 0 && (currentUser.imageUploads || 0) >= (currentUser.maxImageUploads || 0)) {
-          alert(`Image upload limit reached! You can upload up to ${currentUser.maxImageUploads || 0} images.`)
-          setLoading(false)
-          return
-        }
-
-        try {
-          // Upload the image first
-          const filePath = await uploadCubeImage(imageFile)
-          contentData = filePath
+      if (activeTab === "image") {
+        // If we're editing an existing image and no new file is selected, keep the existing image
+        if (existingCube?.content_type === "image" && !imageFile) {
+          contentData = existingCube.content_data
           contentType = "image"
-        } catch (error) {
-          const errorMessage = error instanceof Error ? error.message : 'Failed to upload image'
-          alert(errorMessage)
+          console.log("Keeping existing image:", contentData)
+        } else if (imageFile) {
+          // Check image upload limits for new uploads
+          if ((currentUser.maxImageUploads || 0) > 0 && 
+              (currentUser.imageUploads || 0) >= (currentUser.maxImageUploads || 0) && 
+              existingCube?.content_type !== "image") {
+            alert(`Image upload limit reached! You can upload up to ${currentUser.maxImageUploads || 0} images.`)
+            setLoading(false)
+            return
+          }
+
+          try {
+            // Upload the new image
+            const filePath = await uploadCubeImage(imageFile)
+            contentData = filePath
+            contentType = "image"
+            console.log("Uploaded new image:", contentData)
+          } catch (error) {
+            const errorMessage = error instanceof Error ? error.message : 'Failed to upload image'
+            alert(errorMessage)
+            setLoading(false)
+            return
+          }
+        } else {
+          // No existing image and no new file selected
           setLoading(false)
           return
         }
@@ -302,7 +333,19 @@ export default function UserPage() {
 
       if (contentData) {
         try {
-          await createCube(selectedCell, contentType, contentData, caption)
+          // Check if the cube already exists and has content
+          const existingCube = userCubes[selectedCell];
+          const isUpdate = existingCube && existingCube.content_type && existingCube.content_type !== "empty";
+          
+          console.log("Is this an update?", isUpdate);
+          console.log("Content type:", contentType);
+          console.log("Content data:", contentData);
+          
+          if (isUpdate) {
+            await updateCube(selectedCell, contentType, contentData, caption)
+          } else {
+            await createCube(selectedCell, contentType, contentData, caption)
+          }
           
           // Refresh user data if an image was uploaded to update the image count
           if (contentType === "image") {
@@ -384,7 +427,7 @@ export default function UserPage() {
           </div>
           <div className="flex gap-4">
             <span>
-              Cubes: {userCubes.filter((c) => c.content_type !== "empty").length}/{userPlanDetails?.cube_count_limit || (currentUser.isPaid ? 1000000 : 100)}
+              Cubes: {userCubes.filter((c) => c.content_type !== "empty").length}/{userPlanDetails?.cube_count_limit || (currentUser.isPaid ? 1000 : 100)}
             </span>
             <span>
               Images: {userCubes.filter((c) => c.content_type === "image").length}/{userPlanDetails?.max_image_uploads || (currentUser.isPaid ? "Unlimited" : 50)}
@@ -446,8 +489,12 @@ export default function UserPage() {
         <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
           <DialogContent className="bg-[#0D0D0D] border-[#1A1A1A] text-white max-w-sm">
             <DialogHeader>
-              <DialogTitle className="text-sm">Add Content</DialogTitle>
-            </DialogHeader>
+            <DialogTitle className="text-sm">
+              {userCubes[selectedCell || 0]?.content_type && userCubes[selectedCell || 0]?.content_type !== "empty" 
+                ? "Edit Content" 
+                : "Add Content"}
+            </DialogTitle>
+          </DialogHeader>
 
             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
               <TabsList className="grid w-full grid-cols-3 bg-[#1A1A1A] h-8">
@@ -470,6 +517,26 @@ export default function UserPage() {
                   <Label htmlFor="image-upload" className="text-xs">
                     Upload Image {currentUser.isPaid ? "(Unlimited)" : `(${currentUser.imageUploads || 0}/${currentUser.maxImageUploads || 0} used)`}
                   </Label>
+                  
+                  {/* Show existing image if editing an image cube */}
+                  {selectedCell !== null && 
+                   userCubes[selectedCell]?.content_type === "image" && 
+                   userCubes[selectedCell]?.content_data && (
+                    <div className="mb-2">
+                      <p className="text-xs text-gray-400 mb-1">Current image:</p>
+                      <div className="relative w-full h-24 overflow-hidden rounded border border-[#1A1A1A]">
+                        <Image
+                          src={userCubes[selectedCell].content_data.startsWith('http') 
+                            ? userCubes[selectedCell].content_data 
+                            : `http://127.0.0.1:8080${userCubes[selectedCell].content_data}`}
+                          alt="Current image"
+                          fill
+                          className="object-cover"
+                        />
+                      </div>
+                    </div>
+                  )}
+                  
                   <div className="relative">
                     <input
                       id="image-upload"
@@ -550,13 +617,20 @@ export default function UserPage() {
                 disabled={
                   loading ||
                   (activeTab === "image" &&
-                    (!imageFile || ((currentUser.maxImageUploads || 0) > 0 && (currentUser.imageUploads || 0) >= (currentUser.maxImageUploads || 0)))) ||
+                    // For new image uploads, require a file
+                    ((!userCubes[selectedCell || 0]?.content_type || userCubes[selectedCell || 0]?.content_type === "empty") && !imageFile) ||
+                    // Check image upload limits for new uploads
+                    ((currentUser.maxImageUploads || 0) > 0 && (currentUser.imageUploads || 0) >= (currentUser.maxImageUploads || 0) && 
+                     (!userCubes[selectedCell || 0]?.content_type || userCubes[selectedCell || 0]?.content_type !== "image"))) ||
                   (activeTab === "link" && !linkUrl) ||
                   (activeTab === "text" && !textContent)
                 }
                 className="bg-[#0E4FF6] text-white hover:bg-[#0E4FF6]/90 text-xs h-7"
               >
-                {loading ? "Uploading..." : "Upload"}
+                {loading ? "Uploading..." : 
+                  (userCubes[selectedCell || 0]?.content_type && userCubes[selectedCell || 0]?.content_type !== "empty") 
+                    ? "Replace" 
+                    : "Upload"}
               </Button>
             </div>
           </DialogContent>

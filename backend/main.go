@@ -65,6 +65,7 @@ func main() {
 	protected.Get("/user/plan", handlers.GetUserPlanDetails)
 	protected.Get("/cubes", handlers.GetCubesFiber)
 	protected.Post("/cubes", handlers.CreateCubeFiber)
+	protected.Put("/cubes", handlers.UpdateCubeFiber) // New: Update cube endpoint
 	protected.Delete("/cubes/:id", handlers.DeleteCubeFiber)
 	// New: image upload endpoint
 	protected.Post("/cubes/upload", handlers.UploadCubeImageFiber)

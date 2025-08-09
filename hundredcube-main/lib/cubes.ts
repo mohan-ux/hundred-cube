@@ -58,7 +58,9 @@ export async function updateCube(
 
     return { success: true }
   } catch (error) {
-    return { success: false, error: "Failed to update cube" }
+    console.error("Error in updateCube function:", error)
+    const errorMessage = error instanceof Error ? error.message : "Failed to update cube"
+    return { success: false, error: errorMessage }
   }
 }
 

@@ -39,14 +39,7 @@ func CreateCubeFiber(c *fiber.Ctx) error {
 		})
 	}
 
-	// Check cube limit
-	var cubeCount int64
-	database.DB.Model(&models.Cube{}).Where("user_id = ?", userID).Count(&cubeCount)
-	if cubeCount >= int64(user.CubeCountLimit) {
-		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
-			"error": fmt.Sprintf("Cube limit (%d) reached", user.CubeCountLimit),
-		})
-	}
+	// Note: We'll check cube limit only when creating a new cube (not when updating an existing position)
 
 	var req CreateCubeRequestFiber
 	if err := c.BodyParser(&req); err != nil {
@@ -55,15 +48,44 @@ func CreateCubeFiber(c *fiber.Ctx) error {
 		})
 	}
 
-	// Enforce image upload limit if uploading an image
+	// Upsert by (user_id, position).
+	var existing models.Cube
+	find := database.DB.Where("user_id = ? AND position = ?", userID, req.Position).First(&existing)
+
+	// Enforce image upload limits when necessary
 	if req.ContentType == "image" {
 		var imageCount int64
 		database.DB.Model(&models.Cube{}).Where("user_id = ? AND content_type = ?", userID, "image").Count(&imageCount)
-		if user.MaxImageUploads > 0 && imageCount >= int64(user.MaxImageUploads) {
+		// If creating a new image cube or converting non-image to image, enforce limit
+		creatingNew := find.Error != nil
+		converting := !creatingNew && existing.ContentType != "image"
+		if (creatingNew || converting) && user.MaxImageUploads > 0 && imageCount >= int64(user.MaxImageUploads) {
 			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
 				"error": fmt.Sprintf("Image upload limit (%d) reached", user.MaxImageUploads),
 			})
 		}
+	}
+
+	if find.Error == nil {
+		// Update existing cube at this position
+		existing.ContentType = req.ContentType
+		existing.ContentData = req.ContentData
+		existing.Caption = req.Caption
+		if result := database.DB.Save(&existing); result.Error != nil {
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+				"error": result.Error.Error(),
+			})
+		}
+		return c.Status(fiber.StatusOK).JSON(existing)
+	}
+
+	// Creating new cube: enforce cube count limit
+	var cubeCount int64
+	database.DB.Model(&models.Cube{}).Where("user_id = ?", userID).Count(&cubeCount)
+	if cubeCount >= int64(user.CubeCountLimit) {
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
+			"error": fmt.Sprintf("Cube limit (%d) reached", user.CubeCountLimit),
+		})
 	}
 
 	cube := models.Cube{
@@ -128,7 +150,7 @@ func GetCubesFiber(c *fiber.Ctx) error {
 	}
 
 	var cubes []models.Cube
-	if result := database.DB.Where("user_id = ?", userID).Find(&cubes); result.Error != nil {
+	if result := database.DB.Where("user_id = ?", userID).Order("position ASC").Find(&cubes); result.Error != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"error": result.Error.Error(),
 		})
@@ -199,22 +221,76 @@ func UploadCubeImageFiber(c *fiber.Ctx) error {
 
 	if err := c.SaveFile(fileHeader, filePath); err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
-			"error": "Failed to save file",
+			"error": "Failed to save image file",
 		})
 	}
 
-	fmt.Printf("File saved successfully. Returning path: /uploads/%s\n", filename)
-
-	// Update user's image upload count
-	user.ImageUploads++
-	if result := database.DB.Save(&user); result.Error != nil {
+	// Increment the user's image upload counter
+	if err := database.DB.Model(&user).Update("image_uploads", user.ImageUploads+1).Error; err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
-			"error": "Failed to update user image count",
+			"error": "Failed to increment image uploads count",
 		})
 	}
 
-	// Return the relative path for frontend usage (e.g., /uploads/filename)
+	// Return the relative path expected by the frontend
 	return c.Status(fiber.StatusOK).JSON(fiber.Map{
+		"message":   "Image uploaded successfully",
 		"file_path": "/uploads/" + filename,
 	})
+}
+
+// UpdateCubeFiber handles updating an existing cube with Fiber
+func UpdateCubeFiber(c *fiber.Ctx) error {
+	userIDStr := c.Locals("userID").(string)
+	userID, err := strconv.ParseUint(userIDStr, 10, 64)
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"error": "Invalid user ID",
+		})
+	}
+
+	var req CreateCubeRequestFiber // Re-using the request struct as it has the necessary fields
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+			"error": err.Error(),
+		})
+	}
+
+	var cube models.Cube
+	// Find the cube by userID and position
+	if result := database.DB.Where("user_id = ? AND position = ?", userID, req.Position).First(&cube); result.Error != nil {
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{
+			"error": "Cube not found or not owned by user",
+		})
+	}
+
+	// Enforce image upload limit if changing to an image and it's a new image upload
+	if req.ContentType == "image" && cube.ContentType != "image" {
+		var user models.User
+		if result := database.DB.First(&user, userID); result.Error != nil {
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{
+				"error": "User not found",
+			})
+		}
+		var imageCount int64
+		database.DB.Model(&models.Cube{}).Where("user_id = ? AND content_type = ?", userID, "image").Count(&imageCount)
+		if user.MaxImageUploads > 0 && imageCount >= int64(user.MaxImageUploads) {
+			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
+				"error": fmt.Sprintf("Image upload limit (%d) reached", user.MaxImageUploads),
+			})
+		}
+	}
+
+	// Update cube fields
+	cube.ContentType = req.ContentType
+	cube.ContentData = req.ContentData
+	cube.Caption = req.Caption
+
+	if result := database.DB.Save(&cube); result.Error != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"error": result.Error.Error(),
+		})
+	}
+
+	return c.Status(fiber.StatusOK).JSON(cube)
 }

@@ -225,9 +225,9 @@ func VerifySubscriptionPaymentHandler(db *gorm.DB) fiber.Handler {
 			Where("id = ?", userID).
 			Updates(map[string]interface{}{
 				"is_paid":           true,
-				"cube_count_limit":  1000000,
+				"cube_count_limit":  1000,
 				"updated_at":        now,
-				"max_image_uploads": 1000000,
+				"max_image_uploads": 1000,
 				"description":       "Pro Plan User",
 			}).Error; err != nil {
 			tx.Rollback()

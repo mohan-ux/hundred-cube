@@ -211,6 +211,12 @@ export default function SettingsPage() {
     router.push('/user')
   }
 
+  const handleLogout = () => {
+    localStorage.removeItem('auth_token')
+    localStorage.removeItem('user')
+    router.push('/')
+  }
+
   // Show loading while checking auth
   if (authLoading) {
     return (
@@ -294,6 +300,21 @@ export default function SettingsPage() {
           </div>
         ) : (
           <div className="space-y-6">
+            <Card className="bg-[#0D0D0D] border-[#1A1A1A]">
+              <CardHeader>
+                <CardTitle className="text-white text-lg">Account Actions</CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-3">
+              <Button
+                onClick={handleLogout}
+                variant="outline"
+                className="w-full border-[#1A1A1A] bg-white text-black hover:bg-[#1A1A1A] hover:text-white"
+              >
+                Logout
+              </Button>
+
+              </CardContent>
+            </Card>
             <Card className="bg-[#0D0D0D] border-[#1A1A1A]">
               <CardHeader>
                 <CardTitle className="text-white text-lg">Account Information</CardTitle>

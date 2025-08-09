@@ -116,20 +116,6 @@ export function SignupModal({ onComplete, onCancel, onLoginClick }: SignupModalP
           </div>
         </form>
 
-        <div className="relative flex justify-center text-xs uppercase pt-6">
-          <span className="bg-[#0D0D0D] px-2 text-gray-400">
-            Or continue with
-          </span>
-        </div>
-
-        <Button
-          variant="outline"
-          className="w-full bg-white text-black hover:bg-gray-200 h-10 mt-4"
-        >
-          <img src="/placeholder-logo.svg" alt="Google Logo" className="h-5 w-5 mr-2" />
-          Sign up with Google
-        </Button>
-
         <div className="text-center pt-2">
           <p className="text-gray-400 text-xs">
             Already have an account?{" "}

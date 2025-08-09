@@ -21,6 +21,9 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true })
   } catch (error) {
-    return NextResponse.json({ error: "Failed to update cube" }, { status: 500 })
+    console.error("Error updating cube:", error)
+    const errorMessage = error instanceof Error ? error.message : "Failed to update cube"
+    console.error("Error details:", errorMessage)
+    return NextResponse.json({ error: errorMessage }, { status: 500 })
   }
 }

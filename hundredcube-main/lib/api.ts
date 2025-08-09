@@ -125,6 +125,27 @@ export const cubeApi = {
     
     return true;
   },
+
+  // Update an existing cube (matches backend PUT /api/cubes)
+  updateCube: async (position: number, contentType: string, contentData: string, caption?: string) => {
+    const token = localStorage.getItem('auth_token');
+    if (!token) throw new Error('Not authenticated');
+
+    const response = await fetch(`${API_BASE_URL}/cubes`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+      },
+      body: JSON.stringify({ 
+        position, 
+        content_type: contentType, 
+        content_data: contentData, 
+        caption: caption || '' 
+      }),
+    });
+    return handleResponse<any>(response);
+  },
 };
 
 // Payment API

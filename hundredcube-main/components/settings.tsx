@@ -288,6 +288,24 @@ export function Settings({ user, onUpgrade, onClose, onDelete, onPlanUpdate }: S
 
             <Card className="bg-[#0D0D0D] border-[#1A1A1A]">
               <CardHeader>
+                <CardTitle className="text-white text-base">Account Actions</CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-3">
+                <Button
+                  onClick={() => {
+                    localStorage.removeItem('auth_token');
+                    window.location.href = '/';
+                  }}
+                  variant="outline"
+                  className="w-full border-[#1A1A1A] hover:bg-[#1A1A1A] text-white h-8 text-xs"
+                >
+                  Logout
+                </Button>
+              </CardContent>
+            </Card>
+
+            <Card className="bg-[#0D0D0D] border-[#1A1A1A]">
+              <CardHeader>
                 <CardTitle className="text-red-400 text-base">Danger Zone</CardTitle>
               </CardHeader>
               <CardContent>

@@ -13,7 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Label } from "@/components/ui/label"
 import Image from "next/image"
 import type { User } from "@/lib/types"
-import { createCube, uploadCubeImage } from "@/lib/cube-service"
+import { createCube, uploadCubeImage, updateCube } from "@/lib/cube-service"
 
 interface UserSpaceProps {
   user: User
@@ -92,13 +92,15 @@ export function UserSpace({ user, currentUser, cubes, onBack, onLogin, onSetting
 
       if (contentData && user.username) {
         try {
-          await createCube(selectedCell, contentType, contentData, caption)
-          // Refresh the cubes data
-          // Note: You might need to implement a way to refresh the cubes data
-          // For now, we'll just close the modal
+          const existing = cubes[selectedCell]
+          if (existing && existing.content_type && existing.content_type !== "empty") {
+            await updateCube(selectedCell, contentType, contentData, caption)
+          } else {
+            await createCube(selectedCell, contentType, contentData, caption)
+          }
           setIsModalOpen(false)
         } catch (error) {
-          const errorMessage = error instanceof Error ? error.message : 'Failed to create cube'
+          const errorMessage = error instanceof Error ? error.message : 'Failed to save cube'
           alert(errorMessage)
         }
       }
